@@ -4,15 +4,18 @@ import { RecipeCard } from './RecipeCard';
 import { SearchIcon } from './icons/SearchIcon';
 import { BookOpenIcon } from './icons/BookOpenIcon';
 import { PlusIcon } from './icons/PlusIcon';
+import { Spinner } from './Spinner';
 
 interface RecipeLibraryProps {
   recipes: Recipe[];
   onSelectRecipe: (recipe: Recipe) => void;
   onDeleteRecipe: (id: string) => void;
   onNewRecipeClick: () => void;
+  isLoading: boolean;
+  error: string | null;
 }
 
-export const RecipeLibrary: React.FC<RecipeLibraryProps> = ({ recipes, onSelectRecipe, onDeleteRecipe, onNewRecipeClick }) => {
+export const RecipeLibrary: React.FC<RecipeLibraryProps> = ({ recipes, onSelectRecipe, onDeleteRecipe, onNewRecipeClick, isLoading, error }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
   const filteredRecipes = useMemo(() => {
@@ -24,6 +27,24 @@ export const RecipeLibrary: React.FC<RecipeLibraryProps> = ({ recipes, onSelectR
       recipe.description.toLowerCase().includes(searchTerm.toLowerCase())
     ).sort((a,b) => (b.rating || 0) - (a.rating || 0));
   }, [recipes, searchTerm]);
+
+  if (isLoading) {
+    return (
+      <div className="text-center p-12 bg-white rounded-xl shadow-lg">
+        <Spinner className="w-12 h-12 text-teal-600 mx-auto mb-4" />
+        <p className="text-slate-600">Loading your recipe library...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="text-center p-12 bg-red-100 border-l-4 border-red-500 text-red-700 rounded-lg shadow-lg">
+        <h3 className="font-bold text-xl">Failed to load recipes</h3>
+        <p>{error}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

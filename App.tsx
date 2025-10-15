@@ -1,5 +1,5 @@
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { RecipeInput } from './components/RecipeInput';
 import { RecipeDisplay } from './components/RecipeDisplay';
 import { RecipeLibrary } from './components/RecipeLibrary';
@@ -8,19 +8,38 @@ import { ChefHatIcon } from './components/icons/ChefHatIcon';
 import { BookOpenIcon } from './components/icons/BookOpenIcon';
 import { PlusIcon } from './components/icons/PlusIcon';
 import { parseRecipeFromMarkdown } from './services/geminiService';
-import { useRecipeStore } from './hooks/useRecipeStore';
+import { getRecipes, addRecipe, updateRecipe, deleteRecipe } from './services/apiService';
 import type { Recipe } from './types';
 
 type View = 'library' | 'creator';
 
 const App: React.FC = () => {
-  const { recipes, addRecipe, updateRecipe, deleteRecipe } = useRecipeStore();
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [view, setView] = useState<View>('library');
   const [activeRecipe, setActiveRecipe] = useState<Recipe | null>(null);
   const [recipeMarkdown, setRecipeMarkdown] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isCooking, setIsCooking] = useState<boolean>(false);
+  const [isLibraryLoading, setIsLibraryLoading] = useState<boolean>(true);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loadRecipes = async () => {
+      try {
+        setIsLibraryLoading(true);
+        setLibraryError(null);
+        const fetchedRecipes = await getRecipes();
+        setRecipes(fetchedRecipes);
+      } catch (err) {
+        console.error(err);
+        setLibraryError("Could not load recipe library. Please try again later.");
+      } finally {
+        setIsLibraryLoading(false);
+      }
+    };
+    loadRecipes();
+  }, []);
 
   const handleParseRecipe = useCallback(async () => {
     if (!recipeMarkdown.trim()) {
@@ -42,24 +61,45 @@ const App: React.FC = () => {
     }
   }, [recipeMarkdown]);
 
-  const handleSaveOrUpdateRecipe = (recipeToSave: Recipe) => {
-    if (recipeToSave.id) {
-      updateRecipe(recipeToSave);
-      setActiveRecipe(recipeToSave);
-    } else {
-      const savedRecipe = addRecipe(recipeToSave);
-      setActiveRecipe(savedRecipe);
+  const handleSaveOrUpdateRecipe = useCallback(async (recipeToSave: Recipe) => {
+    try {
+      if (recipeToSave.id) {
+        const updatedRecipe = await updateRecipe(recipeToSave);
+        setRecipes(prev => prev.map(r => r.id === updatedRecipe.id ? updatedRecipe : r));
+        setActiveRecipe(updatedRecipe);
+      } else {
+        const savedRecipe = await addRecipe(recipeToSave);
+        setRecipes(prev => [...prev, savedRecipe]);
+        setActiveRecipe(savedRecipe);
+      }
+    } catch (err) {
+      setError("Failed to save recipe. Please try again.");
     }
-  };
+  }, []);
 
-  const handleDeleteRecipe = (recipeId: string) => {
-    deleteRecipe(recipeId);
+  const handleDeleteRecipe = useCallback(async (recipeId: string) => {
+    const originalRecipes = [...recipes];
+    const recipeToDelete = recipes.find(r => r.id === recipeId);
+    if (!recipeToDelete) return;
+
+    // Optimistic UI update
+    setRecipes(prev => prev.filter(r => r.id !== recipeId));
+    
     if (activeRecipe?.id === recipeId) {
       setActiveRecipe(null);
       setRecipeMarkdown('');
+      setView('library');
     }
-    setView('library');
-  };
+
+    try {
+      await deleteRecipe(recipeId);
+    } catch (err) {
+      // Revert if API call fails
+      setRecipes(originalRecipes);
+      alert(`Failed to delete recipe "${recipeToDelete.recipeName}". Please try again.`);
+    }
+  }, [activeRecipe, recipes]);
+
 
   const handleSelectRecipe = (recipe: Recipe) => {
     setActiveRecipe(recipe);
@@ -142,6 +182,8 @@ const App: React.FC = () => {
             onSelectRecipe={handleSelectRecipe}
             onDeleteRecipe={handleDeleteRecipe}
             onNewRecipeClick={handleShowCreator}
+            isLoading={isLibraryLoading}
+            error={libraryError}
           />
         )}
         {view === 'creator' && (
