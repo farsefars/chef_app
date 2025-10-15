@@ -1,0 +1,5 @@
+{
+  "name": "Chef",
+  "description": "An intelligent recipe app that parses markdown recipes, converts ingredient units, and suggests parallel preparation steps to streamline your cooking process.",
+  "requestFramePermissions": []
+}
